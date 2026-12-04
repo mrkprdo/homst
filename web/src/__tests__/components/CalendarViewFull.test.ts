@@ -101,24 +101,47 @@ describe("CalendarView (month navigation)", () => {
   })
 
   it("clicking a trailing day navigates to the previous month", async () => {
-    const wrapper = mount(CalendarView)
-    const daysInCurrent = wrapper.findAll(".day-cell:not(.adjacent)").length
-    const adjacent = wrapper.findAll(".day-cell.adjacent")
-    expect(adjacent.length).toBeGreaterThan(0)
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 11, 15))
+    try {
+      const wrapper = mount(CalendarView)
+      const adjacent = wrapper.findAll(".day-cell.adjacent")
+      expect(adjacent.length).toBeGreaterThan(0)
+      const target = adjacent[0]!
+      const date = target.attributes("data-date")!
 
-    await adjacent[0]!.trigger("click")
-    await nextTick()
-    expect(wrapper.findAll(".day-cell:not(.adjacent)").length).not.toBe(daysInCurrent)
+      await target.trigger("click")
+      await nextTick()
+
+      const landed = wrapper.find(`.day-cell[data-date="${date}"]`)
+      expect(landed.exists()).toBe(true)
+      expect(landed.classes()).toContain("selected")
+      expect(landed.classes()).not.toContain("adjacent")
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("clicking a leading day navigates to the next month", async () => {
-    const wrapper = mount(CalendarView)
-    const daysInCurrent = wrapper.findAll(".day-cell:not(.adjacent)").length
-    const adjacent = wrapper.findAll(".day-cell.adjacent")
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 11, 15))
+    try {
+      const wrapper = mount(CalendarView)
+      const adjacent = wrapper.findAll(".day-cell.adjacent")
+      expect(adjacent.length).toBeGreaterThan(0)
+      const target = adjacent[adjacent.length - 1]!
+      const date = target.attributes("data-date")!
 
-    await adjacent[adjacent.length - 1]!.trigger("click")
-    await nextTick()
-    expect(wrapper.findAll(".day-cell:not(.adjacent)").length).not.toBe(daysInCurrent)
+      await target.trigger("click")
+      await nextTick()
+
+      const landed = wrapper.find(`.day-cell[data-date="${date}"]`)
+      expect(landed.exists()).toBe(true)
+      expect(landed.classes()).toContain("selected")
+      expect(landed.classes()).not.toContain("adjacent")
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("marks today and the selected day", async () => {
