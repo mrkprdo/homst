@@ -6,6 +6,7 @@ import {
   addMockAnnouncement,
   addMockEvent,
   addMockTask,
+  addMockPhoto,
 } from "./mocks"
 
 test.use({
@@ -125,10 +126,61 @@ test.describe("Mobile shell", () => {
     await expect(page.locator(".mobile-quick-add")).toBeVisible()
     await expect(page.locator(".mqa-tab", { hasText: "Event" })).toBeVisible()
     await expect(page.locator(".mqa-tab", { hasText: "Task" })).toBeVisible()
+    await expect(page.locator(".mqa-tab", { hasText: "Photos" })).toBeVisible()
 
+    await page.locator(".mqa-tab", { hasText: "Event" }).click()
     await page.locator(".mqa-input").first().fill("Created on mobile")
     await page.locator(".mqa-submit").click()
     await expect(page.locator(".mqa-toast")).toContainText("Created!")
+  })
+
+  test("Photos tab uploads, toggles and deletes photos", async ({ page }) => {
+    addMockPhoto({ selected: true })
+    addMockPhoto({ selected: false })
+    await page.reload()
+    await page.locator(".mobile-shell").waitFor({ state: "visible" })
+
+    await page.locator(".ms-fab").click()
+    await expect(page.locator(".mobile-quick-add")).toBeVisible()
+    await expect(page.locator(".mqa-tab", { hasText: "Event" })).toBeVisible()
+    await expect(page.locator(".mqa-tab", { hasText: "Task" })).toBeVisible()
+    await expect(page.locator(".mqa-tab", { hasText: "Photos" })).toBeVisible()
+
+    await page.locator(".mqa-tab", { hasText: "Photos" }).click()
+    await expect(page.locator(".mqa-photo-upload")).toBeVisible()
+    await expect(page.locator(".mqa-photo-item")).toHaveCount(2)
+    await expect(page.locator(".mqa-photo-item").nth(0).locator(".mqa-photo-toggle")).toHaveAttribute("aria-pressed", "true")
+    await expect(page.locator(".mqa-photo-item").nth(1).locator(".mqa-photo-toggle")).toHaveAttribute("aria-pressed", "false")
+
+    await page.locator(".mqa-photo-item").nth(0).locator(".mqa-photo-toggle").click()
+    await expect(page.locator(".mqa-photo-item").nth(0).locator(".mqa-photo-toggle")).toHaveAttribute("aria-pressed", "false")
+
+    await page.locator(".mqa-photo-input").setInputFiles({
+      name: "new.png",
+      mimeType: "image/png",
+      buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    })
+    await expect(page.locator(".mqa-photo-item")).toHaveCount(3)
+    await expect(page.locator(".mqa-photo-item").nth(2).locator(".mqa-photo-toggle")).toHaveAttribute("aria-pressed", "true")
+
+    await page.locator(".mqa-photo-item").nth(1).locator(".mqa-photo-delete").click()
+    await expect(page.locator(".mqa-photo-confirm")).toBeVisible()
+    await page.locator(".mqa-photo-confirm-cancel").click()
+    await expect(page.locator(".mqa-photo-confirm")).not.toBeVisible()
+    await expect(page.locator(".mqa-photo-item")).toHaveCount(3)
+
+    await page.locator(".mqa-photo-item").nth(1).locator(".mqa-photo-delete").click()
+    await expect(page.locator(".mqa-photo-confirm")).toBeVisible()
+    await page.locator(".mqa-photo-confirm-delete").click()
+    await expect(page.locator(".mqa-photo-item")).toHaveCount(2)
+
+    await page.reload()
+    await page.locator(".mobile-shell").waitFor({ state: "visible" })
+    await page.locator(".ms-fab").click()
+    await page.locator(".mqa-tab", { hasText: "Photos" }).click()
+    await expect(page.locator(".mqa-photo-item")).toHaveCount(2)
+    await expect(page.locator(".mqa-photo-item").nth(0).locator(".mqa-photo-toggle")).toHaveAttribute("aria-pressed", "false")
+    await expect(page.locator(".mqa-photo-item").nth(1).locator(".mqa-photo-toggle")).toHaveAttribute("aria-pressed", "true")
   })
 
   test("profile button opens the mobile profile sheet", async ({ page }) => {
@@ -167,6 +219,23 @@ test.describe("Mobile shell", () => {
 
   test("mobile onboarding gate blocks an unconfigured household", async ({ page }) => {
     setMockComplete(false)
+    await page.route("**/api/v1/bootstrap*", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          settings: { isComplete: false, houseName: "", address: "", notifications: { hud: true, defaultReminderMinutes: null } },
+          members: [],
+          photos: [],
+          calendars: [],
+          events: [],
+          task_lists: [],
+          tasks: [],
+          holidays: [],
+          announcements: [],
+        }),
+      }),
+    )
     await page.reload()
     await expect(page.locator(".mobile-onboarding")).toBeVisible()
     await expect(page.locator(".onboarding-title")).toContainText("HOMST")

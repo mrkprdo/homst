@@ -11,6 +11,7 @@ const mockCalendars: Record<string, unknown>[] = []
 const mockEvents: Record<string, unknown>[] = []
 const mockAnnouncements: Record<string, unknown>[] = []
 const mockTasks: Record<string, unknown>[] = []
+const mockPhotos: Record<string, unknown>[] = []
 const mockTaskLists: Record<string, unknown>[] = [
   { id: "tl-mock", household_id: "hh-mock", name: "General", color: "taupe", position: 0 },
 ]
@@ -66,6 +67,7 @@ export function resetMockState() {
   mockEvents.length = 0
   mockAnnouncements.length = 0
   mockTasks.length = 0
+  mockPhotos.length = 0
   mockTaskLists.length = 1
   mockTaskLists[0] = { id: "tl-mock", household_id: "hh-mock", name: "General", color: "taupe", position: 0 }
   mockMembers.length = 0
@@ -138,6 +140,18 @@ export function addMockTask(overrides?: Record<string, unknown>) {
   }
   mockTasks.push(t)
   return t
+}
+
+export function addMockPhoto(overrides?: Record<string, unknown>) {
+  const p = {
+    id: "ph-" + Date.now() + Math.random().toString(36).slice(2, 6),
+    url: `/uploads/photos/mock-${mockPhotos.length}.png`,
+    selected: true,
+    created_at: new Date().toISOString(),
+    ...overrides,
+  }
+  mockPhotos.push(p)
+  return p
 }
 
 function json(body: unknown) {
@@ -373,6 +387,41 @@ export async function setupApiMocks(page: Page) {
         await route.fulfill(json({ message: "Task deleted" }))
       } else {
         await route.fulfill({ status: 404, contentType: "application/json", body: '{"detail":"Task not found"}' })
+      }
+    } else {
+      await route.continue()
+    }
+  })
+
+  await page.route(/\/api\/v1\/photos(\/([^/?]+))?/, async (route) => {
+    const url = route.request().url()
+    const method = route.request().method()
+    const match = url.match(/\/photos\/([^/?]+)/)
+    const photoId = match?.[1]
+
+    if (method === "GET" && mockPhotos.length > 0) {
+      await route.fulfill(json([...mockPhotos]))
+    } else if (method === "GET") {
+      await route.fallback()
+    } else if (method === "POST") {
+      const photo = addMockPhoto()
+      await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify(photo) })
+    } else if (method === "PATCH" && photoId) {
+      const body = JSON.parse(route.request().postData() || "{}")
+      const idx = mockPhotos.findIndex((p: any) => p.id === photoId)
+      if (idx >= 0) {
+        mockPhotos[idx] = { ...mockPhotos[idx], ...body } as any
+        await route.fulfill(json(mockPhotos[idx]))
+      } else {
+        await route.fulfill({ status: 404, contentType: "application/json", body: '{"detail":"Photo not found"}' })
+      }
+    } else if (method === "DELETE" && photoId) {
+      const idx = mockPhotos.findIndex((p: any) => p.id === photoId)
+      if (idx >= 0) {
+        mockPhotos.splice(idx, 1)
+        await route.fulfill({ status: 204, body: "" })
+      } else {
+        await route.fulfill({ status: 404, contentType: "application/json", body: '{"detail":"Photo not found"}' })
       }
     } else {
       await route.continue()

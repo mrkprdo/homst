@@ -6,7 +6,8 @@ import { useMembers } from "@/composables/useMembers"
 import { useSettings } from "@/composables/useSettings"
 import { calendarApi } from "@/api/calendar"
 import { tasksApi } from "@/api/tasks"
-import { PhCheck, PhX, PhCalendarBlank, PhSparkle } from "@phosphor-icons/vue"
+import { photosApi } from "@/api/photos"
+import { PhCheck, PhX, PhCalendarBlank, PhSparkle, PhImage, PhTrash } from "@phosphor-icons/vue"
 import { REMINDER_OPTIONS, reminderMinutesFromValue } from "@/utils/reminders"
 import AiImportPanel from "@/components/shared/AiImportPanel.vue"
 
@@ -22,19 +23,75 @@ const emit = defineEmits<{ close: [] }>()
 const { ensureDefaultCalendar, upsertEvent } = useEvents()
 const { lists, tasks: allTasks, upsertTask, upsertList, ensureLoaded: ensureTasksLoaded } = useTasks()
 const { members, ensureLoaded: loadMembers } = useMembers()
-const { defaultReminderMinutes } = useSettings()
+const { defaultReminderMinutes, photos, refreshPhotos } = useSettings()
 
 function defaultReminderValue(): string {
   return defaultReminderMinutes.value != null ? String(defaultReminderMinutes.value) : ""
 }
 
-const tab = ref<"event" | "task" | "ai">("ai")
+const tab = ref<"event" | "task" | "ai" | "photo">("ai")
 const focusedChat = computed(() => !!props.focusEventId)
 watch(
   () => props.focusEventId,
   (value) => { if (value) tab.value = "ai" },
   { immediate: true },
 )
+
+const photoInput = ref<HTMLInputElement | null>(null)
+const uploading = ref(false)
+const photoError = ref("")
+const busyPhotoIds = ref<string[]>([])
+const confirmDeletePhotoId = ref<string | null>(null)
+
+watch(tab, (value) => { if (value === "photo") void refreshPhotos() })
+
+async function onPhotoUpload(e: Event) {
+  const input = e.target as HTMLInputElement
+  const files = Array.from(input.files ?? [])
+  input.value = ""
+  if (!files.length) return
+  uploading.value = true
+  photoError.value = ""
+  let failed = false
+  for (const file of files) {
+    try {
+      photos.value.push(await photosApi.upload(file))
+    } catch {
+      failed = true
+    }
+  }
+  if (failed) photoError.value = "Couldn't upload photo. Try again."
+  uploading.value = false
+}
+
+async function togglePhoto(photo: (typeof photos.value)[number]) {
+  if (busyPhotoIds.value.includes(photo.id)) return
+  photoError.value = ""
+  busyPhotoIds.value = [...busyPhotoIds.value, photo.id]
+  try {
+    const updated = await photosApi.update(photo.id, { selected: !photo.selected })
+    const index = photos.value.findIndex(p => p.id === photo.id)
+    if (index !== -1) photos.value[index] = updated
+  } catch {
+    photoError.value = "Couldn't update photo. Try again."
+  }
+  busyPhotoIds.value = busyPhotoIds.value.filter(id => id !== photo.id)
+}
+
+async function deletePhoto() {
+  if (!confirmDeletePhotoId.value || busyPhotoIds.value.includes(confirmDeletePhotoId.value)) return
+  const id = confirmDeletePhotoId.value
+  photoError.value = ""
+  busyPhotoIds.value = [...busyPhotoIds.value, id]
+  try {
+    await photosApi.remove(id)
+    photos.value = photos.value.filter(p => p.id !== id)
+  } catch {
+    photoError.value = "Couldn't delete photo. Try again."
+  }
+  busyPhotoIds.value = busyPhotoIds.value.filter(busyId => busyId !== id)
+  confirmDeletePhotoId.value = null
+}
 
 const visualViewport = window.visualViewport ?? null
 const viewportTop = ref(0)
@@ -309,7 +366,7 @@ const priorities = [
 
 <template>
   <div class="mobile-quick-add" :style="viewportStyle" @click.self="emit('close')">
-    <div class="mqa-sheet" role="dialog" aria-modal="true" aria-label="Add with Smart, an event or a task" @click.stop>
+    <div class="mqa-sheet" role="dialog" aria-modal="true" aria-label="Add with Smart, an event, a task or photos" @click.stop>
       <div class="mqa-handle" />
       <div class="mqa-header" role="group" aria-label="Add type">
         <template v-if="!focusedChat">
@@ -337,6 +394,13 @@ const priorities = [
             :aria-pressed="tab === 'task'"
             @click="tab = 'task'"
           >Task</button>
+          <button
+            class="mqa-tab"
+            type="button"
+            :class="{ active: tab === 'photo' }"
+            :aria-pressed="tab === 'photo'"
+            @click="tab = 'photo'"
+          >Photos</button>
         </template>
         <span v-else class="mqa-title">Smart import</span>
         <button class="mqa-close" type="button" @click="emit('close')" aria-label="Close"><PhX :size="20" /></button>
@@ -492,9 +556,79 @@ const priorities = [
             @manual="tab = 'event'"
           />
         </template>
+
+        <template v-if="tab === 'photo'">
+          <button
+            class="mqa-photo-upload"
+            type="button"
+            :disabled="uploading"
+            @click="photoInput?.click()"
+          >
+            <PhImage :size="16" aria-hidden="true" />
+            {{ uploading ? "Uploading…" : "Upload photos" }}
+          </button>
+          <input
+            ref="photoInput"
+            class="mqa-photo-input"
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            @change="onPhotoUpload"
+          />
+          <p v-if="photoError" class="mqa-photo-error" role="alert">{{ photoError }}</p>
+          <div v-if="confirmDeletePhotoId" class="mqa-photo-confirm">
+            <p class="mqa-photo-confirm-text">Delete photo? This cannot be undone.</p>
+            <div class="mqa-photo-confirm-actions">
+              <button
+                class="mqa-photo-confirm-delete"
+                type="button"
+                :disabled="busyPhotoIds.includes(confirmDeletePhotoId)"
+                @click="deletePhoto"
+              >Delete</button>
+              <button
+                class="mqa-photo-confirm-cancel"
+                type="button"
+                @click="confirmDeletePhotoId = null"
+              >Cancel</button>
+            </div>
+          </div>
+          <p v-if="!photos.length" class="mqa-photo-empty">No photos yet</p>
+          <div v-else class="mqa-photo-grid">
+            <div
+              v-for="photo in photos"
+              :key="photo.id"
+              class="mqa-photo-item"
+              :class="{ selected: photo.selected }"
+            >
+              <button
+                class="mqa-photo-toggle"
+                type="button"
+                :aria-pressed="photo.selected"
+                :aria-label="photo.selected ? 'Disable photo' : 'Enable photo'"
+                :disabled="busyPhotoIds.includes(photo.id)"
+                @click="togglePhoto(photo)"
+              >
+                <img :src="photo.url" loading="lazy" alt="" />
+                <span v-if="photo.selected" class="mqa-photo-check">
+                  <PhCheck :size="14" weight="bold" aria-hidden="true" />
+                </span>
+              </button>
+              <button
+                class="mqa-photo-delete"
+                type="button"
+                aria-label="Delete photo"
+                :disabled="busyPhotoIds.includes(photo.id)"
+                @click.stop="confirmDeletePhotoId = photo.id"
+              >
+                <PhTrash :size="16" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </template>
       </div>
 
-      <div v-if="tab !== 'ai'" class="mqa-footer">
+      <div v-if="tab === 'event' || tab === 'task'" class="mqa-footer">
         <button class="mqa-cancel" type="button" @click="emit('close')">Cancel</button>
         <button class="mqa-submit" type="button" :disabled="!canSubmit" @click="handleSubmit">
           <PhCheck :size="16" weight="bold" />
@@ -877,12 +1011,164 @@ const priorities = [
 .toast-fade-enter-active, .toast-fade-leave-active { transition: opacity var(--duration-base); }
 .toast-fade-enter-from, .toast-fade-leave-to { opacity: 0; }
 
+.mqa-photo-upload {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding: var(--space-3);
+  border: 1.5px dashed var(--color-borderStrong);
+  border-radius: var(--radius-md);
+  background: var(--color-bgSubtle);
+  color: var(--color-textPrimary);
+  font-family: var(--font-family);
+  font-size: var(--text-body-size);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.mqa-photo-upload:disabled { opacity: 0.45; cursor: default; }
+
+.mqa-photo-error {
+  margin: 0;
+  font-size: var(--text-label-size);
+  color: var(--color-danger);
+}
+
+.mqa-photo-empty {
+  margin: 0;
+  font-size: var(--text-label-size);
+  color: var(--color-textSecondary);
+}
+
+.mqa-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+}
+
+.mqa-photo-item { position: relative; min-width: 0; }
+
+.mqa-photo-toggle {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 0;
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bgSubtle);
+  cursor: pointer;
+  overflow: hidden;
+  aspect-ratio: 1;
+}
+
+.mqa-photo-item.selected .mqa-photo-toggle {
+  border-color: var(--color-accent-darker);
+  box-shadow: 0 0 0 1px var(--color-accent-darker);
+}
+
+.mqa-photo-toggle:disabled { opacity: 0.45; cursor: default; }
+
+.mqa-photo-toggle img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mqa-photo-check {
+  position: absolute;
+  top: var(--space-1);
+  left: var(--space-1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-full);
+  background: var(--color-accent-darker);
+  color: var(--color-textInverse);
+  pointer-events: none;
+}
+
+.mqa-photo-delete {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-full);
+  background: var(--color-bgElevated);
+  color: var(--color-danger);
+  cursor: pointer;
+}
+
+.mqa-photo-delete:disabled { opacity: 0.45; cursor: default; }
+
+.mqa-photo-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bgSubtle);
+}
+
+.mqa-photo-confirm-text {
+  margin: 0;
+  font-size: var(--text-body-size);
+  color: var(--color-textPrimary);
+}
+
+.mqa-photo-confirm-actions { display: flex; gap: var(--space-2); }
+
+.mqa-photo-confirm-delete,
+.mqa-photo-confirm-cancel {
+  flex: 1;
+  min-height: 48px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-full);
+  font-family: var(--font-family);
+  font-size: var(--text-body-size);
+  cursor: pointer;
+}
+
+.mqa-photo-confirm-delete {
+  border: none;
+  background: var(--color-danger);
+  color: var(--color-textInverse);
+  font-weight: var(--font-weight-medium);
+}
+
+.mqa-photo-confirm-delete:disabled { opacity: 0.45; cursor: default; }
+
+.mqa-photo-confirm-cancel {
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-textSecondary);
+}
+
 .mqa-tab:focus-visible,
 .mqa-close:focus-visible,
 .mqa-duration-chip:focus-visible,
 .mqa-priority-btn:focus-visible,
 .mqa-cancel:focus-visible,
 .mqa-submit:focus-visible,
+.mqa-photo-upload:focus-visible,
+.mqa-photo-toggle:focus-visible,
+.mqa-photo-delete:focus-visible,
+.mqa-photo-confirm-delete:focus-visible,
+.mqa-photo-confirm-cancel:focus-visible,
 .mqa-toggle-label:focus-within {
   outline: 2px solid var(--color-accent-darker);
   outline-offset: 2px;

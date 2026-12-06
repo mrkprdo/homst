@@ -20,7 +20,7 @@ describe("MobileQuickAdd Smart tab", () => {
     Reflect.deleteProperty(window, "visualViewport")
   })
 
-  it("starts on Smart and shows the tabs in Smart, Event, Task order", async () => {
+  it("starts on Smart and shows the tabs in Smart, Event, Task, Photos order", async () => {
     const wrapper = mount(MobileQuickAdd, {
       global: { stubs: { AiImportPanel: AiImportPanelStub } },
     })
@@ -29,6 +29,7 @@ describe("MobileQuickAdd Smart tab", () => {
       "Smart",
       "Event",
       "Task",
+      "Photos",
     ])
     expect(wrapper.find(".mqa-tab.active").text()).toBe("Smart")
     expect(wrapper.find(".ai-stub").exists()).toBe(true)
@@ -86,6 +87,8 @@ describe("MobileQuickAdd Smart tab", () => {
     expect(wrapper.find(".mqa-footer").exists()).toBe(true)
     await button("Task").trigger("click")
     expect(wrapper.find(".mqa-footer").exists()).toBe(true)
+    await button("Photos").trigger("click")
+    expect(wrapper.find(".mqa-footer").exists()).toBe(false)
     await button("Smart").trigger("click")
     expect(wrapper.find(".mqa-footer").exists()).toBe(false)
   })

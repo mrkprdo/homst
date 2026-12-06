@@ -231,7 +231,7 @@ watch(
       <button
         class="ms-fab"
         type="button"
-        aria-label="Add an event, a task or use Smart import"
+        aria-label="Add an event, a task, photos or use Smart import"
         @click="openQuickAdd"
       >
         <PhPlus :size="26" weight="bold" />
