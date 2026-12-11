@@ -5,6 +5,7 @@ import App from "@/App.vue"
 import { useUi } from "@/composables/useUi"
 import { useOfflineNotifications } from "@/composables/useOfflineNotifications"
 import { _resetNotificationIntent } from "@/composables/useNotificationIntent"
+import { _resetServerReachability } from "@/composables/useServerReachability"
 
 vi.mock("@/lib/pushStore", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/pushStore")>()
@@ -27,7 +28,31 @@ const router = createRouter({
   routes: [{ path: "/", component: { template: "<div />" } }],
 })
 
-const originalUrl = window.location.href
+const realLocation = window.location
+const reload = vi.fn()
+const originalUrl = realLocation.href
+
+function installLocationStub() {
+  Object.defineProperty(window, "location", {
+    configurable: true,
+    writable: true,
+    value: {
+      get href() { return realLocation.href },
+      set href(value: string) { realLocation.href = value },
+      get origin() { return realLocation.origin },
+      get protocol() { return realLocation.protocol },
+      get host() { return realLocation.host },
+      get hostname() { return realLocation.hostname },
+      get port() { return realLocation.port },
+      get pathname() { return realLocation.pathname },
+      get search() { return realLocation.search },
+      get hash() { return realLocation.hash },
+      reload,
+      assign: (url: string) => realLocation.assign(url),
+      replace: (url: string) => realLocation.replace(url),
+    },
+  })
+}
 
 function installFetch() {
   vi.mocked(fetch).mockImplementation(async (url) => {
@@ -42,6 +67,9 @@ function installFetch() {
 
 beforeEach(() => {
   _resetNotificationIntent()
+  _resetServerReachability()
+  reload.mockClear()
+  installLocationStub()
   installFetch()
   Object.defineProperty(window, "matchMedia", {
     writable: true,
@@ -55,6 +83,11 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  Object.defineProperty(window, "location", {
+    configurable: true,
+    writable: true,
+    value: realLocation,
+  })
   window.history.replaceState({}, "", originalUrl)
   vi.mocked(fetch).mockReset()
 })
@@ -135,12 +168,26 @@ describe("App reachability", () => {
     await flushPromises()
     await flushPromises()
     expect(wrapper.find(".server-offline").exists()).toBe(false)
+    expect(reload).toHaveBeenCalledTimes(1)
+    const reloadAfterOnline = reload.mock.calls.length
 
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" })
     document.dispatchEvent(new Event("visibilitychange"))
     await flushPromises()
+    await flushPromises()
+    expect(reload.mock.calls.length).toBe(reloadAfterOnline)
+    expect(reload).toHaveBeenCalledTimes(1)
     const after = vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes("/api/health"))
     expect(after.length).toBeGreaterThan(before)
+
+    window.dispatchEvent(new Event("offline"))
+    await flushPromises()
+    expect(reload).toHaveBeenCalledTimes(1)
+
+    window.dispatchEvent(new Event("online"))
+    await flushPromises()
+    await flushPromises()
+    expect(reload).toHaveBeenCalledTimes(2)
     wrapper.unmount()
   })
 

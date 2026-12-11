@@ -196,7 +196,8 @@ onMounted(() => {
   document.addEventListener("visibilitychange", onVisibilityChange)
 })
 
-watch(serverReachable, (reachable) => {
+watch(serverReachable, (reachable, wasReachable) => {
+  if (reachable && !wasReachable) reloadClientPage()
   if (reachable) {
     offlineCardPinned.value = false
     return
