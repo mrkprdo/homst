@@ -23,6 +23,11 @@ export interface Event {
   assigneeId?: string
 }
 
+export function compareEventsByStart(a: Event, b: Event): number {
+  if (a.allDay !== b.allDay) return a.allDay ? -1 : 1
+  return new Date(a.startAt).getTime() - new Date(b.startAt).getTime()
+}
+
 export interface Calendar {
   id: string
   householdId: string

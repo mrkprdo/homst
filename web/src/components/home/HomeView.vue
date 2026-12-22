@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, reactive, watch, nextTick, onMounted, onUnmounted, type ComponentPublicInstance } from "vue"
-import { useEvents } from "@/composables/useEvents"
+import { useEvents, compareEventsByStart } from "@/composables/useEvents"
 import { useTasks } from "@/composables/useTasks"
 import { useMembers } from "@/composables/useMembers"
 import { useUi } from "@/composables/useUi"
@@ -440,11 +440,6 @@ function eventCoversDate(e: { startAt: string; endAt: string | null; allDay: boo
   let end = e.endAt ? new Date(e.endAt) : start
   if (e.allDay && end.getTime() <= start.getTime()) end = new Date(start.getTime() + 1)
   return end >= dayStart
-}
-
-function compareEventsByStart(a: CalendarEvent, b: CalendarEvent) {
-  if (a.allDay !== b.allDay) return a.allDay ? -1 : 1
-  return new Date(a.startAt).getTime() - new Date(b.startAt).getTime()
 }
 
 const scheduleEvents = computed(() => {

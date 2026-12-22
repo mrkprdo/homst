@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, watch, onMounted, onUnmounted } from "vue"
-import { useEvents, type Event } from "@/composables/useEvents"
+import { useEvents, compareEventsByStart, type Event } from "@/composables/useEvents"
 import { useMembers } from "@/composables/useMembers"
 import { useUi } from "@/composables/useUi"
 import { useSettings } from "@/composables/useSettings"
@@ -362,6 +362,7 @@ const eventsByDay = computed(() => {
       cursor.setDate(cursor.getDate() + 1)
     }
   }
+  for (const list of index.values()) list.sort(compareEventsByStart)
   return index
 })
 

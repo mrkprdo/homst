@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from "vue"
-import { useEvents, type Event } from "@/composables/useEvents"
+import { useEvents, compareEventsByStart, type Event } from "@/composables/useEvents"
 import { useMembers } from "@/composables/useMembers"
 import { expandEvents } from "@/utils/recurrence"
 import { memberColorHex, type MemberColor } from "@/types/household"
@@ -143,6 +143,7 @@ const eventsByDay = computed(() => {
     }
   }
 
+  for (const list of index.values()) list.sort(compareEventsByStart)
   return index
 })
 
@@ -383,14 +384,7 @@ onUnmounted(() => {
   if (nowInterval !== null) clearInterval(nowInterval)
 })
 
-const dayEvents = computed(() => {
-  return eventsForDate(selectedDate.value)
-    .slice()
-    .sort((a, b) => {
-      if (a.allDay !== b.allDay) return a.allDay ? -1 : 1
-      return new Date(a.startAt).getTime() - new Date(b.startAt).getTime()
-    })
-})
+const dayEvents = computed(() => eventsForDate(selectedDate.value))
 
 const eventCountLabel = computed(() => {
   const n = dayEvents.value.length

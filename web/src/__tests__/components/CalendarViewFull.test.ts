@@ -213,6 +213,25 @@ describe("CalendarView (event interaction)", () => {
     expect(wrapper.find(".more-events").text()).toContain("+2 more")
   })
 
+  it("orders a day's events by time after new events are added", async () => {
+    seedCalendar()
+    const now = new Date()
+    const at = (hour: number) =>
+      new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour).toISOString()
+    const dateKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
+
+    seedEvent({ id: "order-late", title: "Late", startAt: at(15), endAt: at(16) })
+    const wrapper = mount(CalendarView)
+    seedEvent({ id: "order-allday", title: "Holiday", startAt: at(0), endAt: at(0), allDay: true })
+    seedEvent({ id: "order-early", title: "Early", startAt: at(9), endAt: at(10) })
+    await nextTick()
+
+    const titles = wrapper.find(`.day-cell[data-date="${dateKey}"]`)
+      .findAll(".event-chip__title")
+      .map(el => el.text())
+    expect(titles).toEqual(["Holiday", "Early", "Late"])
+  })
+
   it("indexes an overnight event on both days it covers", () => {
     seedCalendar()
     const now = new Date()

@@ -186,6 +186,52 @@ describe("MobileCalendarView", () => {
     await dayBtns[0]!.trigger("click")
   })
 
+  it("keeps month dots and the agenda ordered by time after new events are added", async () => {
+    const ev = useEvents()
+    const mb = useMembers()
+    mb.upsertMember({
+      id: "m-late", householdId: "h", name: "Late", avatarUrl: null,
+      color: "#ff0000", role: "member", joinedAt: "",
+    })
+    mb.upsertMember({
+      id: "m-allday", householdId: "h", name: "AllDay", avatarUrl: null,
+      color: "#0000ff", role: "member", joinedAt: "",
+    })
+    mb.upsertMember({
+      id: "m-early", householdId: "h", name: "Early", avatarUrl: null,
+      color: "#00aa00", role: "member", joinedAt: "",
+    })
+    const now = new Date()
+    const at = (hour: number) =>
+      new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour).toISOString()
+    const base = {
+      calendarId: "c1", description: "", recurrence: null, source: "internal" as const,
+      externalUid: null, createdBy: null, createdAt: "", updatedAt: "",
+    }
+
+    ev.upsertEvent({
+      ...base, id: "order-late", title: "Late", startAt: at(15), endAt: at(16),
+      allDay: false, assigneeId: "m-late",
+    })
+    const w = mount(MobileCalendarView)
+    await flushPromises()
+    ev.upsertEvent({
+      ...base, id: "order-allday", title: "Holiday", startAt: at(0), endAt: at(0),
+      allDay: true, assigneeId: "m-allday",
+    })
+    ev.upsertEvent({
+      ...base, id: "order-early", title: "Early", startAt: at(9), endAt: at(10),
+      allDay: false, assigneeId: "m-early",
+    })
+    await nextTick()
+
+    const dots = w.find(".mc-month-day.today").findAll(".mc-month-dot")
+    expect(dots.map(dot => (dot.element as HTMLElement).style.background)).toEqual([
+      "rgb(0, 0, 255)", "rgb(0, 170, 0)", "rgb(255, 0, 0)",
+    ])
+    expect(w.findAll(".mc-event-title").map(el => el.text())).toEqual(["Holiday", "Early", "Late"])
+  })
+
   it("shows the full month and folds/unfolds from scroll gestures", async () => {
     const w = mount(MobileCalendarView)
     await flushPromises()
